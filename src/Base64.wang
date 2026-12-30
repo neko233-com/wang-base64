@@ -1,0 +1,50 @@
+// wang-base64 — standard and URL-safe Base64 with strict shape validation.
+// Byte codec delegated to the Wang baseenc stdlib (pure Wang, no host bindings).
+
+import BaseEnc;
+import Utf8;
+
+pub class Decoded {
+    Ok: bool;
+    Code: string;
+    At: int64;
+    Text: string;
+}
+
+pub fn Encode(text: string) -> string {
+    return BaseEnc.base64(true).encode(text.AsBytes());
+}
+
+pub fn EncodeUrlSafe(text: string) -> string {
+    return BaseEnc.base64url(true).encode(text.AsBytes());
+}
+
+pub fn EncodeUnpaddedUrlSafe(text: string) -> string {
+    return BaseEnc.base64url(false).encode(text.AsBytes());
+}
+
+fn Convert(decoded: BaseEnc.Decoded) -> Decoded {
+    if (!decoded.ok) {
+        return new Decoded { Ok: false, Code: decoded.code, At: decoded.at as int64, Text: "" };
+    }
+    const bad = Utf8.first_error(decoded.data);
+    if (bad >= 0) { return new Decoded { Ok: false, Code: "invalid_utf8", At: bad as int64, Text: "" }; }
+    return new Decoded { Ok: true, Code: "", At: -1, Text: decoded.data.AsString() };
+}
+
+// Binary APIs reuse the compiler-owned codec and its owned result.
+pub fn EncodeBytes(data: bytes) -> string { return BaseEnc.base64(true).encode(data); }
+pub fn EncodeUrlSafeBytes(data: bytes) -> string { return BaseEnc.base64url(true).encode(data); }
+pub fn EncodeUnpaddedUrlSafeBytes(data: bytes) -> string { return BaseEnc.base64url(false).encode(data); }
+pub fn DecodeBytes(text: string) -> BaseEnc.Decoded { return BaseEnc.base64(true).decode_limited(text, 16777216); }
+pub fn DecodeUrlSafeBytes(text: string) -> BaseEnc.Decoded { return BaseEnc.base64url(true).decode_limited(text, 16777216); }
+pub fn DecodeUnpaddedUrlSafeBytes(text: string) -> BaseEnc.Decoded { return BaseEnc.base64url(false).decode_limited(text, 16777216); }
+
+pub fn Decode(text: string) -> Decoded { return Convert(DecodeBytes(text)); }
+pub fn DecodeUrlSafe(text: string) -> Decoded { return Convert(DecodeUrlSafeBytes(text)); }
+pub fn DecodeUnpaddedUrlSafe(text: string) -> Decoded { return Convert(DecodeUnpaddedUrlSafeBytes(text)); }
+
+// Wire validation is independent of whether decoded bytes are valid UTF-8.
+pub fn IsValid(text: string) -> bool { return DecodeBytes(text).ok; }
+pub fn IsValidUrlSafe(text: string) -> bool { return DecodeUrlSafeBytes(text).ok; }
+pub fn IsValidUnpaddedUrlSafe(text: string) -> bool { return DecodeUnpaddedUrlSafeBytes(text).ok; }

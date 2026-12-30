@@ -1,0 +1,7 @@
+import "../src/Base64.wang" as Base64;
+
+fn main() {
+    Io.Println(Base64.Encode("wang"));
+    Io.Println(Base64.Decode("d2FuZw==").Text);
+    Io.Println(Base64.EncodeUrlSafe("?>>>??"));
+}

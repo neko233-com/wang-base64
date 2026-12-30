@@ -1,46 +1,77 @@
-import "../src/lib.wang" as base64;
+import "../src/Base64.wang" as Base64;
 
 @Test
 fn encodes_rfc_vectors() {
-    AssertEq(base64.Encode(""), "");
-    AssertEq(base64.Encode("f"), "Zg==");
-    AssertEq(base64.Encode("fo"), "Zm8=");
-    AssertEq(base64.Encode("foo"), "Zm9v");
-    AssertEq(base64.Encode("hello wang"), "aGVsbG8gd2FuZw==");
+    AssertEq(Base64.Encode(""), "");
+    AssertEq(Base64.Encode("f"), "Zg==");
+    AssertEq(Base64.Encode("fo"), "Zm8=");
+    AssertEq(Base64.Encode("foo"), "Zm9v");
+    AssertEq(Base64.Encode("hello wang"), "aGVsbG8gd2FuZw==");
 }
 
 @Test
 fn decodes_rfc_vectors() {
-    AssertEq(base64.Decode("Zg==").Text, "f");
-    AssertEq(base64.Decode("Zm8=").Text, "fo");
-    AssertEq(base64.Decode("Zm9v").Text, "foo");
-    AssertEq(base64.Decode("").Text, "");
+    AssertEq(Base64.Decode("Zg==").Text, "f");
+    AssertEq(Base64.Decode("Zm8=").Text, "fo");
+    AssertEq(Base64.Decode("Zm9v").Text, "foo");
+    AssertEq(Base64.Decode("").Text, "");
 }
 
 @Test
 fn url_safe_alphabet_roundtrip() {
-    let url = base64.EncodeUrlSafe("?>>>??");
+    const url = Base64.EncodeUrlSafe("?>>>??");
     AssertEq(url, "Pz4-Pj8_");
-    AssertEq(base64.DecodeUrlSafe(url).Text, "?>>>??");
-    AssertEq(base64.EncodeUnpaddedUrlSafe("?>>>??"), "Pz4-Pj8_");
+    AssertEq(Base64.DecodeUrlSafe(url).Text, "?>>>??");
+    AssertEq(Base64.EncodeUnpaddedUrlSafe("?>>>??"), "Pz4-Pj8_");
 }
 
 @Test
 fn rejects_non_canonical_and_bad_shapes() {
-    let noncanonical = base64.Decode("Zh==");
+    const noncanonical = Base64.Decode("Zh==");
     Assert(!noncanonical.Ok);
     AssertEq(noncanonical.Code, "non_canonical");
-    Assert(!base64.IsValid("Zm9v!"));
-    Assert(!base64.IsValid("Zm9"));
-    Assert(!base64.IsValid("Zm 9"));
-    Assert(!base64.IsValidUrlSafe("Pz4+"));
+    Assert(!Base64.IsValid("Zm9v!"));
+    Assert(!Base64.IsValid("Zm9"));
+    Assert(!Base64.IsValid("Zm 9"));
+    Assert(!Base64.IsValidUrlSafe("Pz4+"));
 }
 
 @Test
 fn error_reports_code_and_position() {
-    let bad = base64.Decode("Zm9v!");
+    const bad = Base64.Decode("Zm9v!");
     Assert(!bad.Ok);
     AssertEq(bad.Code, "invalid_character");
     AssertEq(bad.At, 4);
     AssertEq(bad.Text, "");
+}
+
+@Test
+fn BinaryAndStrictUtf8RemainSeparate() {
+    const raw = Crypto.HexDecodeBytes("00ff80ab");
+    AssertEq(Base64.EncodeBytes(raw), "AP+Aqw==");
+    const decoded = Base64.DecodeBytes("AP+Aqw==");
+    Assert(decoded.ok); AssertEq(Crypto.HexEncode(decoded.data), "00ff80ab");
+    Assert(Base64.IsValid("AP+Aqw=="));
+    const text = Base64.Decode("AP+Aqw==");
+    Assert(!text.Ok); AssertEq(text.Code, "invalid_utf8"); AssertEq(text.At, 1); AssertEq(text.Text, "");
+    AssertEq(Base64.Decode(Base64.Encode("骨骼𥫗")).Text, "骨骼𥫗");
+    const truncated = Base64.Decode("4oI=");
+    Assert(!truncated.Ok); AssertEq(truncated.Code, "invalid_utf8");
+    AssertEq(truncated.At, 0); AssertEq(truncated.Text, "");
+}
+
+@Test
+fn UrlPaddingPolicyAndExactError() {
+    const raw = Crypto.HexDecodeBytes("ff");
+    AssertEq(Base64.EncodeUrlSafeBytes(raw), "_w==");
+    AssertEq(Base64.EncodeUnpaddedUrlSafeBytes(raw), "_w");
+    AssertEq(Base64.EncodeUnpaddedUrlSafe("f"), "Zg");
+    AssertEq(Base64.DecodeUnpaddedUrlSafe("Zg").Text, "f");
+    Assert(Base64.IsValidUnpaddedUrlSafe("_w"));
+    Assert(!Base64.IsValidUrlSafe("_w"));
+    Assert(!Base64.IsValidUnpaddedUrlSafe("_w=="));
+    Assert(!Base64.IsValidUnpaddedUrlSafe("_x"));
+    Assert(!Base64.IsValidUnpaddedUrlSafe("/w"));
+    AssertEq(Crypto.HexEncode(Base64.DecodeUnpaddedUrlSafeBytes("_w").data), "ff");
+    const invalid = Base64.DecodeBytes("Zg=!"); Assert(!invalid.ok); AssertEq(invalid.data.Len(), 0);
 }
